@@ -1,0 +1,140 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Model {
+  id                String            @id @default(uuid())
+  modelId           String            @unique // e.g. "qwen2.5-coder-7b-instruct", "meta-llama-3.1-8b-instruct"
+  name              String
+  family            String?           // e.g. "Qwen", "Llama", "Mistral", "Gemma", "DeepSeek"
+  parameterSize     String?           // e.g. "7B", "8B", "14B", "70B"
+  quantization      String?           // e.g. "Q4_K_M", "Q8_0", "FP16"
+  contextLength     Int?              @default(8192)
+  isLoadedInLMS     Boolean           @default(false)
+  lastBenchmarkedAt DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  benchmarkRuns     BenchmarkRun[]
+  testResults       TestResult[]
+  recommendations   ModelRecommendation[]
+
+  @@index([modelId])
+}
+
+model TestSuite {
+  id          String         @id @default(uuid())
+  slug        String         @unique // e.g. "core-coding", "ifeval-constraints", "math-logic", "json-toolcall", "niah-long-context", "quality-consensus"
+  name        String
+  description String         @db.Text
+  category    String         // "Coding", "Mathematics", "Instruction Following", "Structured Output", "Long Context", "General Quality"
+  tags        String[]       // ["python", "deterministic", "pass-fail"]
+  isBuiltIn   Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  testCases   TestCase[]
+  benchmarkRuns BenchmarkRun[]
+
+  @@index([slug])
+  @@index([category])
+}
+
+model TestCase {
+  id             String       @id @default(uuid())
+  suiteId        String
+  suite          TestSuite    @relation(fields: [suiteId], references: [id], onDelete: Cascade)
+  name           String
+  category       String       // "Coding", "Mathematics", "Instruction Following", "Structured Output", "Long Context", "General Quality"
+  prompt         String       @db.Text
+  systemPrompt   String?      @db.Text
+  inputContext   String?      @db.Text
+  expectedOutput String?      @db.Text
+  verifierType   String       // "CODE_SANDBOX", "MATH_EXACT", "JSON_SCHEMA", "IFEVAL_RULES", "SEMANTIC_FACTS", "NIAH_RETRIEVAL", "CONSENSUS_JUDGE"
+  verifierConfig Json         // Execution parameters, unit tests, schemas, regex rules, rubrics
+  difficulty     String       @default("MEDIUM") // "EASY", "MEDIUM", "HARD", "EXPERT"
+  weight         Float        @default(1.0)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  testResults    TestResult[]
+
+  @@index([suiteId])
+  @@index([verifierType])
+  @@index([category])
+}
+
+model BenchmarkRun {
+  id              String       @id @default(uuid())
+  name            String
+  modelId         String
+  model           Model        @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  suiteId         String?
+  suite           TestSuite?   @relation(fields: [suiteId], references: [id], onDelete: SetNull)
+  status          String       @default("RUNNING") // "RUNNING", "COMPLETED", "FAILED", "CANCELLED"
+  totalTests      Int          @default(0)
+  passedTests     Int          @default(0)
+  failedTests     Int          @default(0)
+  avgScore        Float        @default(0.0) // 0 to 100
+  avgLatencyMs    Float        @default(0.0)
+  avgTps          Float        @default(0.0) // Tokens Per Second
+  avgTtftMs       Float        @default(0.0) // Time To First Token
+  hardwareMetrics Json?        // Memory/VRAM estimates, prompt tokens, completion tokens
+  errorSummary    String?      @db.Text
+  startedAt       DateTime     @default(now())
+  completedAt     DateTime?
+  testResults     TestResult[]
+
+  @@index([modelId])
+  @@index([status])
+  @@index([startedAt])
+}
+
+model TestResult {
+  id              String       @id @default(uuid())
+  runId           String
+  run             BenchmarkRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  testCaseId      String
+  testCase        TestCase     @relation(fields: [testCaseId], references: [id], onDelete: Cascade)
+  modelId         String
+  model           Model        @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  prompt          String       @db.Text
+  rawOutput       String       @db.Text
+  cleanedOutput   String?      @db.Text
+  isPassed        Boolean      @default(false)
+  score           Float        @default(0.0) // 0 to 100
+  executionTimeMs Float        @default(0.0)
+  ttftMs          Float        @default(0.0) // Time to first token
+  tps             Float        @default(0.0) // Tokens per second
+  promptTokens    Int?         @default(0)
+  outputTokens    Int?         @default(0)
+  verifierLogs    Json?        // Detailed pass/fail logs, stdout, stderr, AST errors, rule breakdown
+  qualityMetrics  Json?        // Repetition loops, length compliance, readability, consensus scores
+  error           String?      @db.Text
+  createdAt       DateTime     @default(now())
+
+  @@index([runId])
+  @@index([testCaseId])
+  @@index([modelId])
+  @@index([isPassed])
+}
+
+model ModelRecommendation {
+  id                 String   @id @default(uuid())
+  modelId            String
+  model              Model    @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  taskDomain         String   // "Coding", "Structured_JSON", "Math_Reasoning", "Instruction_Following", "Long_Context", "Fast_Chat", "Overall_Balanced"
+  score              Float    @default(0.0) // 0 to 100
+  rank               Int      @default(1)
+  justification      String   @db.Text
+  strengths          Json     // Array of key strengths
+  weaknesses         Json     // Array of known limitations
+  recommendedUseCases Json    // Array of practical applications
+  updatedAt          DateTime @updatedAt
+
+  @@unique([modelId, taskDomain])
+  @@index([taskDomain])
+  @@index([score])
+}

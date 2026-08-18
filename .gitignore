@@ -1,0 +1,45 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build Outputs
+dist/
+build/
+
+# Environment and Local Secrets
+.env
+.env.local
+.env.*.local
+*.local
+
+# Logs and Scratch Files
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+scratch/
+.tmp/
+
+# OS Metadata
+.DS_Store
+Thumbs.db
+
+# Database & Runtime State
+data/postgres_db/
+data/postgres.log
+data/*.backup*
+data/store_cache.json.backup*
+data/benchmarks/*.zip
+
+# IDE & Editor Config
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
