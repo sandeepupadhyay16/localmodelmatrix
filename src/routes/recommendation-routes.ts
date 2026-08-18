@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { computeRecommendations } from '../services/recommendation-engine.js';
 import { generateModelDossiers } from '../services/model-dossier-engine.js';
 import { routeTaskToModel } from '../services/task-router.js';
-import { getPrisma, isDbConnected, fallbackStore, loadCacheFromDisk } from '../utils/db.js';
+import { getPrisma, isDbConnected, fallbackStore } from '../utils/db.js';
 import { logger } from '../utils/logger.js';
 import { lmStudioClient } from '../services/lm-studio.js';
 import { deduplicateModelList } from '../utils/model-canonicalizer.js';
@@ -10,11 +10,14 @@ import { deduplicateModelList } from '../utils/model-canonicalizer.js';
 const router = Router();
 
 async function getResultsAndModels() {
-  loadCacheFromDisk();
   let allResults: any[] = [];
   let rawModels: any[] = [];
 
-  if (isDbConnected()) {
+  // Use fast in-memory store directly
+  if (fallbackStore.results.size > 0) {
+    allResults = Array.from(fallbackStore.results.values());
+    rawModels = Array.from(fallbackStore.models.values());
+  } else if (isDbConnected()) {
     try {
       const prisma = getPrisma();
       const rawResults = await prisma.testResult.findMany({
@@ -27,20 +30,15 @@ async function getResultsAndModels() {
         modelName: r.model?.name || r.model?.modelId || r.modelId
       }));
       rawModels = await prisma.model.findMany();
+      // Populate memory cache
+      for (const r of allResults) fallbackStore.results.set(r.id, r);
+      for (const m of rawModels) fallbackStore.models.set(m.modelId || m.id, m);
     } catch (_) {}
-  }
-
-  // Also include results from fallbackStore if any
-  const fallbackResults = Array.from(fallbackStore.results.values());
-  for (const fr of fallbackResults) {
-    if (!allResults.some(r => r.id === fr.id)) {
-      allResults.push(fr);
-    }
   }
 
   let lmsModels: any[] = [];
   try {
-    lmsModels = await lmStudioClient.getModels();
+    lmsModels = await lmStudioClient.getModels(false);
   } catch (_) {}
   const lmsModelIds = new Set(lmsModels.map(m => m.modelId));
 
@@ -49,7 +47,7 @@ async function getResultsAndModels() {
     if (r.modelId) testedModelIds.add(r.modelId);
   }
 
-  // Also add any models stored in fallbackStore that have test results
+  // Include models stored in fallbackStore that have test results
   const fallbackModels = Array.from(fallbackStore.models.values());
   for (const fm of fallbackModels) {
     if ((testedModelIds.has(fm.modelId) || testedModelIds.has(fm.id)) && !rawModels.some(m => m.modelId === fm.modelId || m.id === fm.id)) {
@@ -57,14 +55,14 @@ async function getResultsAndModels() {
     }
   }
 
-  // Also discover models from lmStudioClient
+  // Add discovered models from lmStudioClient
   for (const lm of lmsModels) {
     if (!rawModels.some(m => m.modelId === lm.modelId || m.id === lm.modelId)) {
       rawModels.push(lm);
     }
   }
 
-  // Also extract any modelId from allResults that isn't yet in models
+  // Extract any modelId from allResults that isn't yet in models
   const knownModelIds = new Set(rawModels.map(m => m.modelId || m.id));
   for (const r of allResults) {
     const id = r.modelId || r.model?.modelId;
@@ -86,7 +84,7 @@ async function getResultsAndModels() {
   return { allResults, models };
 }
 
-// GET /api/recommendations
+// GET /api/recommendations (Fast In-Memory Computation)
 router.get('/', async (req: Request, res: Response) => {
   try {
     const cluster = (req.query.cluster as string || 'ALL').trim();

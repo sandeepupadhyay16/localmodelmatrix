@@ -49,8 +49,10 @@ async function getLmsBinary(): Promise<string> {
   if (cachedLmsBin) return cachedLmsBin;
 
   const candidatePaths = [
-    '/home/supadhyay/.lmstudio/bin/lms',
     path.join(os.homedir(), '.lmstudio', 'bin', 'lms'),
+    path.join(os.homedir(), '.cache', 'lm-studio', 'bin', 'lms'),
+    '/usr/local/bin/lms',
+    '/usr/bin/lms',
     'lms'
   ];
 
@@ -87,10 +89,15 @@ export class LMStudioClient {
   private baseUrl: string;
   private customScanPaths: string[] = [];
   private activeLoadPromise: Promise<boolean> | null = null;
+  private cachedModelsList: { timestamp: number; models: LMSModelInfo[] } | null = null;
 
   constructor(baseUrl: string = LOCAL_LLM_URL) {
     this.baseUrl = baseUrl.replace(/\/chat\/completions\/?$/, '').replace(/\/v1\/?$/, '').replace(/\/api\/v1\/?$/, '');
     this.initDefaultScanPaths();
+  }
+
+  public invalidateCache() {
+    this.cachedModelsList = null;
   }
 
   private initDefaultScanPaths() {
@@ -104,13 +111,21 @@ export class LMStudioClient {
   }
 
   public addScanPath(customPath: string) {
-    if (customPath && !this.customScanPaths.includes(customPath)) {
-      this.customScanPaths.push(customPath);
+    if (customPath) {
+      const trimmed = customPath.trim();
+      const resolved = trimmed.startsWith('~')
+        ? path.join(os.homedir(), trimmed.slice(1))
+        : path.resolve(trimmed);
+      if (!this.customScanPaths.includes(resolved)) {
+        this.customScanPaths.push(resolved);
+        this.invalidateCache();
+      }
     }
   }
 
   public setBaseUrl(url: string) {
     this.baseUrl = url.replace(/\/chat\/completions\/?$/, '').replace(/\/v1\/?$/, '').replace(/\/api\/v1\/?$/, '');
+    this.invalidateCache();
   }
 
   public getBaseUrl(): string {
@@ -162,7 +177,11 @@ export class LMStudioClient {
   /**
    * Dynamically scan local disk directories and LM Studio APIs to find ALL installed models
    */
-  public async getModels(): Promise<LMSModelInfo[]> {
+  public async getModels(forceRefresh: boolean = false): Promise<LMSModelInfo[]> {
+    if (!forceRefresh && this.cachedModelsList && (Date.now() - this.cachedModelsList.timestamp < 30000)) {
+      return this.cachedModelsList.models;
+    }
+
     const discoveredMap = new Map<string, LMSModelInfo>();
 
     // 1. Try lms CLI (`lms ls`) for exact canonical model keys
@@ -258,6 +277,11 @@ export class LMStudioClient {
     const cleanList = Array.from(discoveredMap.values()).filter(
       m => m.modelId && !this.isEmbeddingModel(m.modelId) && !this.isEmbeddingModel(m.name)
     );
+
+    this.cachedModelsList = {
+      timestamp: Date.now(),
+      models: cleanList
+    };
 
     return cleanList;
   }

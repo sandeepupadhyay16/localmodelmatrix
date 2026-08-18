@@ -142,8 +142,8 @@ After=network.target
 
 [Service]
 Type=simple
-User=supadhyay
-WorkingDirectory=/home/supadhyay/AI-Projects/LocalModelTesting
+User=appuser
+WorkingDirectory=/opt/LocalModelTesting
 ExecStart=/usr/bin/npm start
 Restart=on-failure
 Environment=NODE_ENV=production

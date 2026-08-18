@@ -1,67 +1,21 @@
 import { Router, Request, Response } from 'express';
 import { lmStudioClient } from '../services/lm-studio.js';
-import { getPrisma, isDbConnected, fallbackStore, saveCacheToDisk, loadCacheFromDisk } from '../utils/db.js';
+import { getPrisma, isDbConnected, fallbackStore, saveCacheToDisk } from '../utils/db.js';
 import { logger } from '../utils/logger.js';
 import { deduplicateModelList } from '../utils/model-canonicalizer.js';
 
 const router = Router();
 
-// GET /api/models
+// GET /api/models (Fast In-Memory Retrieval)
 router.get('/', async (req: Request, res: Response) => {
   try {
-    loadCacheFromDisk();
-    const lmsModels = await lmStudioClient.getModels();
-    const lmsModelIds = new Set(lmsModels.map(m => m.modelId));
+    const lmsModels = await lmStudioClient.getModels(false);
 
-    // Cache in fallbackStore
+    // Cache discovered models in fallbackStore
     for (const lm of lmsModels) {
       fallbackStore.models.set(lm.modelId, lm);
     }
-    if (lmsModels.length > 0) saveCacheToDisk();
     
-    if (isDbConnected()) {
-      try {
-        const prisma = getPrisma();
-
-        // 1. Upsert all valid discovered models
-        for (const lm of lmsModels) {
-          await prisma.model.upsert({
-            where: { modelId: lm.modelId },
-            update: { 
-              name: lm.name, 
-              family: lm.family, 
-              parameterSize: lm.parameterSize || lm.params,
-              isLoadedInLMS: lm.isLoaded 
-            },
-            create: {
-              modelId: lm.modelId,
-              name: lm.name,
-              family: lm.family,
-              parameterSize: lm.parameterSize || lm.params,
-              isLoadedInLMS: lm.isLoaded
-            }
-          });
-        }
-
-        // 2. Clean up old duplicate/embedding models that have 0 benchmark runs
-        const allDbModels = await prisma.model.findMany({
-          include: {
-            _count: { select: { benchmarkRuns: true, testResults: true } }
-          }
-        });
-
-        for (const dbm of allDbModels) {
-          const isStale = !lmsModelIds.has(dbm.modelId);
-          const isEmbedding = lmStudioClient.isEmbeddingModel(dbm.modelId) || lmStudioClient.isEmbeddingModel(dbm.name);
-          if ((isStale || isEmbedding) && dbm._count.benchmarkRuns === 0 && dbm._count.testResults === 0) {
-            await prisma.model.delete({ where: { id: dbm.id } }).catch(() => {});
-          }
-        }
-      } catch (dbErr: any) {
-        logger.warn(`Could not sync models with DB: ${dbErr.message}`);
-      }
-    }
-
     // 1. Gather all evaluated models (models that have test results)
     const testedModelIds = new Set<string>();
     for (const r of fallbackStore.results.values()) {
@@ -134,7 +88,7 @@ router.post('/scan', async (req: Request, res: Response) => {
   if (customPath) {
     lmStudioClient.addScanPath(customPath);
   }
-  const models = await lmStudioClient.getModels();
+  const models = await lmStudioClient.getModels(true);
   res.json({
     success: true,
     message: `Discovered ${models.length} local models from LM Studio & storage.`,
@@ -145,8 +99,13 @@ router.post('/scan', async (req: Request, res: Response) => {
 // POST /api/models/refresh (Forces live re-scan of LM Studio and DB synchronization)
 router.post('/refresh', async (req: Request, res: Response) => {
   try {
-    const lmsModels = await lmStudioClient.getModels();
+    const lmsModels = await lmStudioClient.getModels(true);
     const lmsModelIds = new Set(lmsModels.map(m => m.modelId));
+
+    for (const lm of lmsModels) {
+      fallbackStore.models.set(lm.modelId, lm);
+    }
+    saveCacheToDisk();
 
     if (isDbConnected()) {
       try {

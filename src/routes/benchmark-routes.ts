@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { benchmarkOrchestrator } from '../services/benchmark-orchestrator.js';
 import { lmStudioClient } from '../services/lm-studio.js';
-import { getPrisma, isDbConnected, fallbackStore, loadCacheFromDisk } from '../utils/db.js';
+import { getPrisma, isDbConnected, fallbackStore } from '../utils/db.js';
 import { logger } from '../utils/logger.js';
 import { deduplicateModelList, resolveCanonicalModel } from '../utils/model-canonicalizer.js';
 
@@ -410,11 +410,13 @@ router.get('/runs/:id/autopsy', async (req: Request, res: Response) => {
 // GET /api/benchmarks/matrix
 router.get('/matrix', async (req: Request, res: Response) => {
   try {
-    loadCacheFromDisk();
     let allResults: any[] = [];
     let rawModels: any[] = [];
 
-    if (isDbConnected()) {
+    if (fallbackStore.results.size > 0) {
+      allResults = Array.from(fallbackStore.results.values());
+      rawModels = Array.from(fallbackStore.models.values());
+    } else if (isDbConnected()) {
       try {
         const prisma = getPrisma();
         const rawResults = await prisma.testResult.findMany({
@@ -427,20 +429,14 @@ router.get('/matrix', async (req: Request, res: Response) => {
           modelName: r.model?.name || r.model?.modelId || r.modelId
         }));
         rawModels = await prisma.model.findMany();
+        for (const r of allResults) fallbackStore.results.set(r.id, r);
+        for (const m of rawModels) fallbackStore.models.set(m.modelId || m.id, m);
       } catch (_) {}
-    }
-
-    if (allResults.length === 0) {
-      allResults = Array.from(fallbackStore.results.values());
-    }
-
-    if (rawModels.length === 0) {
-      rawModels = Array.from(fallbackStore.models.values());
     }
 
     let lmsModels: any[] = [];
     try {
-      lmsModels = await lmStudioClient.getModels();
+      lmsModels = await lmStudioClient.getModels(false);
     } catch (_) {}
     const lmsModelIds = new Set(lmsModels.map(m => m.modelId));
 
@@ -476,11 +472,48 @@ router.get('/matrix', async (req: Request, res: Response) => {
       deduplicatedModels = deduplicatedModels.filter(m => m.clusterTier === cluster);
     }
 
+    const leanResults = allResults.map(r => {
+      const tc = r.testCase || {};
+      const tcName = tc.name || r.testCaseName || r.testName || r.testCaseId || 'Test Case';
+      const tcCat = tc.category || r.category || 'General';
+      const tcVer = tc.verifierType || r.verifierType || 'MATH_EXACT';
+      const tcSlug = tc.suiteSlug || r.suiteSlug || tc.suite?.slug || r.suiteId || '';
+      const tcLevel = tc.stressLevel || r.stressLevel || 1;
+      const tcDiff = tc.difficulty || r.difficulty || 'MEDIUM';
+
+      return {
+        id: r.id,
+        modelId: r.modelId || r.model?.modelId,
+        testCaseId: r.testCaseId,
+        testName: tcName,
+        category: tcCat,
+        verifierType: tcVer,
+        suiteSlug: tcSlug,
+        difficulty: tcDiff,
+        stressLevel: tcLevel,
+        isPassed: Boolean(r.isPassed),
+        score: typeof r.score === 'number' ? r.score : 0,
+        tps: r.tps || 0,
+        ttftMs: r.ttftMs || 0,
+        executionTimeMs: r.executionTimeMs || 0,
+        error: r.error || undefined,
+        testCase: {
+          id: r.testCaseId,
+          name: tcName,
+          category: tcCat,
+          verifierType: tcVer,
+          suiteSlug: tcSlug,
+          difficulty: tcDiff,
+          stressLevel: tcLevel
+        }
+      };
+    });
+
     res.json({
       success: true,
-      totalResults: allResults.length,
+      totalResults: leanResults.length,
       totalModels: deduplicatedModels.length,
-      results: allResults,
+      results: leanResults,
       models: deduplicatedModels
     });
   } catch (err: any) {
@@ -859,7 +892,9 @@ function isInfrastructureFault(r: any): boolean {
 router.get('/infrastructure-faults', async (req: Request, res: Response) => {
   try {
     let allResults: any[] = [];
-    if (isDbConnected()) {
+    if (fallbackStore.results.size > 0) {
+      allResults = Array.from(fallbackStore.results.values());
+    } else if (isDbConnected()) {
       try {
         const prisma = getPrisma();
         allResults = await prisma.testResult.findMany({
@@ -869,10 +904,6 @@ router.get('/infrastructure-faults', async (req: Request, res: Response) => {
       } catch (dbErr: any) {
         logger.warn(`Error querying test results for faults from DB: ${dbErr.message}`);
       }
-    }
-
-    if (allResults.length === 0) {
-      allResults = Array.from(fallbackStore.results.values());
     }
 
     // Deduplicate results by (model, testCase) to evaluate ONLY the latest run per test case.

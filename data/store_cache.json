@@ -40,7 +40,7 @@
       "clusterLabel": "Extra Small (<10B)",
       "isMoe": false,
       "format": "GGUF",
-      "isLoaded": false
+      "isLoaded": true
     },
     "muse-glimmer": {
       "modelId": "muse-glimmer",
@@ -230,7 +230,7 @@
       "clusterLabel": "Extra Small (<10B)",
       "isMoe": false,
       "format": "GGUF",
-      "isLoaded": false
+      "isLoaded": true
     },
     "microsoft/phi-4-mini-reasoning": {
       "id": "microsoft/phi-4-mini-reasoning",
@@ -286,7 +286,7 @@
       "clusterLabel": "Small (10B–20B)",
       "isMoe": false,
       "format": "GGUF",
-      "isLoaded": false
+      "isLoaded": true
     },
     "meta/muse-glimmer": {
       "id": "meta/muse-glimmer",
@@ -305,7 +305,7 @@
   },
   "suites": {
     "eleutherai-lm-eval": {
-      "id": "suite_eleutherai-lm-eval",
+      "id": "eleutherai-lm-eval",
       "slug": "eleutherai-lm-eval",
       "name": "EleutherAI LM-Evaluation-Harness Suite",
       "description": "Gold-standard Hugging Face Open LLM Leaderboard benchmark tasks (ARC-Challenge, HellaSwag, MMLU, TruthfulQA, Winogrande, GSM8K).",
@@ -325,7 +325,7 @@
       "isBuiltIn": true
     },
     "vlmevalkit-suite": {
-      "id": "suite_vlmevalkit-suite",
+      "id": "vlmevalkit-suite",
       "slug": "vlmevalkit-suite",
       "name": "OpenCompass VLMEvalKit Vision Benchmark Suite",
       "description": "Gold-standard Vision-Language evaluations from OpenCompass (MMBench, MMMU, MathVista, DocVQA, POPE, RealWorldQA).",
@@ -344,7 +344,7 @@
       "isBuiltIn": true
     },
     "lmms-eval-suite": {
-      "id": "suite_lmms-eval-suite",
+      "id": "lmms-eval-suite",
       "slug": "lmms-eval-suite",
       "name": "LMMs-Eval Multimodal Benchmark Suite",
       "description": "Comprehensive Large Multimodal Model evaluation battery from LMMs-Lab (MMStar, AI2D, TextVQA, ScienceQA).",
@@ -362,7 +362,7 @@
       "isBuiltIn": true
     },
     "hle-suite": {
-      "id": "suite_hle-suite",
+      "id": "hle-suite",
       "slug": "hle-suite",
       "name": "Humanity's Last Exam (HLE - Center for AI Safety)",
       "description": "The ultimate multidisciplinary frontier benchmark spanning PhD-level Mathematics, Quantum Physics, Organic Chemistry, Theoretical Computer Science, and Information Theory.",
@@ -380,7 +380,7 @@
       "isBuiltIn": true
     },
     "official-openai-humaneval": {
-      "id": "suite_official-openai-humaneval",
+      "id": "official-openai-humaneval",
       "slug": "official-openai-humaneval",
       "name": "OpenAI HumanEval Coding Benchmark",
       "description": "Official Python programming problems from OpenAI HumanEval evaluated with automated unit test execution in an isolated OS sandbox.",
@@ -395,7 +395,7 @@
       "isBuiltIn": true
     },
     "official-openai-gsm8k": {
-      "id": "suite_official-openai-gsm8k",
+      "id": "official-openai-gsm8k",
       "slug": "official-openai-gsm8k",
       "name": "OpenAI GSM8K Mathematics Suite",
       "description": "Official grade school math word problems from OpenAI GSM8K evaluated with exact numerical extractors.",
@@ -410,7 +410,7 @@
       "isBuiltIn": true
     },
     "official-google-ifeval": {
-      "id": "suite_official-google-ifeval",
+      "id": "official-google-ifeval",
       "slug": "official-google-ifeval",
       "name": "Google Research IFEval Benchmark",
       "description": "Official Instruction-Following Evaluation from Google Research measuring verifiable formatting and structural constraints.",
@@ -424,7 +424,7 @@
       "isBuiltIn": true
     },
     "official-life-sciences": {
-      "id": "suite_official-life-sciences",
+      "id": "official-life-sciences",
       "slug": "official-life-sciences",
       "name": "Life Sciences & Biomedical Literature Suite",
       "description": "Standardized PubMedQA, MedQA (USMLE), and ChemBench clinical & molecular reasoning battery.",
@@ -439,7 +439,7 @@
       "isBuiltIn": true
     },
     "official-knowledge-graph": {
-      "id": "suite_official-knowledge-graph",
+      "id": "official-knowledge-graph",
       "slug": "official-knowledge-graph",
       "name": "Knowledge Graph & Anti-Cooccurrence Suite",
       "description": "Extracting directional semantic triples from dense scientific text while rejecting co-occurrence distractors.",
@@ -453,7 +453,7 @@
       "isBuiltIn": true
     },
     "official-stem-frontier": {
-      "id": "suite_official-stem-frontier",
+      "id": "official-stem-frontier",
       "slug": "official-stem-frontier",
       "name": "Frontier STEM & Advanced Mathematics",
       "description": "PhD-level science from GPQA (Google-Proof Q&A) and Olympiad-level Hendrycks MATH.",
@@ -467,7 +467,7 @@
       "isBuiltIn": true
     },
     "official-legal-finance": {
-      "id": "suite_official-legal-finance",
+      "id": "official-legal-finance",
       "slug": "official-legal-finance",
       "name": "Legal & Financial Analysis Suite",
       "description": "Statutory clause interpretation from LegalBench and SEC 10-K numerical ratio analysis from FinanceBench.",
@@ -481,7 +481,7 @@
       "isBuiltIn": true
     },
     "official-rag-vector": {
-      "id": "suite_official-rag-vector",
+      "id": "official-rag-vector",
       "slug": "official-rag-vector",
       "name": "RAG & Semantic Search Grounding Suite",
       "description": "Evaluating dense vector retrieval and context-grounded synthesis with zero hallucination.",
@@ -496,7 +496,7 @@
       "isBuiltIn": true
     },
     "bfcl-function-calling": {
-      "id": "suite_bfcl-function-calling",
+      "id": "bfcl-function-calling",
       "slug": "bfcl-function-calling",
       "name": "Berkeley Function Calling Leaderboard (BFCL)",
       "description": "Gold-standard function calling and agentic tool extraction benchmark evaluating multi-turn argument parsing and schema compliance.",
@@ -511,7 +511,7 @@
       "isBuiltIn": true
     },
     "aime-2024-mathematics": {
-      "id": "suite_aime-2024-mathematics",
+      "id": "aime-2024-mathematics",
       "slug": "aime-2024-mathematics",
       "name": "AIME 2024 Olympiad Mathematics Suite",
       "description": "American Invitational Mathematics Examination (AIME) 2024 competition problems evaluating deep Olympiad-level multi-step mathematical derivation.",
@@ -526,7 +526,7 @@
       "isBuiltIn": true
     },
     "classeval-oop-coding": {
-      "id": "suite_classeval-oop-coding",
+      "id": "classeval-oop-coding",
       "slug": "classeval-oop-coding",
       "name": "ClassEval Class-Level Coding Benchmark",
       "description": "Complex object-oriented class design and multi-method software engineering problems evaluated in Python sandbox environments.",
@@ -541,7 +541,7 @@
       "isBuiltIn": true
     },
     "longbench-qasper-reasoning": {
-      "id": "suite_longbench-qasper-reasoning",
+      "id": "longbench-qasper-reasoning",
       "slug": "longbench-qasper-reasoning",
       "name": "LongBench QASPER Multi-Document Reasoning Suite",
       "description": "Multi-document research synthesis and fact extraction across dense academic literature and long papers.",
@@ -556,7 +556,7 @@
       "isBuiltIn": true
     },
     "nvidia-ruler-niah": {
-      "id": "suite_nvidia-ruler-niah",
+      "id": "nvidia-ruler-niah",
       "slug": "nvidia-ruler-niah",
       "name": "NVIDIA RULER Needle-In-A-Haystack (16K/32K) Suite",
       "description": "16K to 32K context needle retrieval at variable document depths (10%, 25%, 50%, 75%, 90%) measuring distraction resilience.",

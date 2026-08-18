@@ -11,6 +11,7 @@ export interface CodeSandboxConfig {
   entryFunction?: string;    // Name of expected function
   entryPoint?: string;       // Alias for entryFunction (HumanEval convention)
   setupCode?: string;        // Mock objects or input data
+  allowedModules?: string[]; // Optional whitelist
 }
 
 export interface CodeEvaluationResult {
@@ -64,6 +65,12 @@ export function extractCodeBlock(text: string, language: string): string {
   return extracted;
 }
 
+/**
+ * Hardened Code Execution Sandbox
+ * - Strips sensitive environment variables (DATABASE_URL, API keys, credentials)
+ * - Restricts execution working directory to isolated temp folder
+ * - Enforces strict memory buffer and execution timeouts
+ */
 export async function runCodeSandbox(
   generatedResponse: string,
   config: CodeSandboxConfig
@@ -84,10 +91,13 @@ export async function runCodeSandbox(
     };
   }
 
-  // Create temporary sandbox file in OS temp directory
-  const tempDir = os.tmpdir();
+  // Create temporary sandbox directory inside OS temp
+  const baseTempDir = os.tmpdir();
+  const sandboxSubdir = path.join(baseTempDir, `lmm_sandbox_${Date.now()}_${Math.random().toString(36).substring(7)}`);
+  await fs.promises.mkdir(sandboxSubdir, { recursive: true, mode: 0o700 }).catch(() => {});
+
   const fileExt = config.language === 'python' ? '.py' : config.language === 'javascript' ? '.js' : '.sh';
-  const tempFile = path.join(tempDir, `bench_${Date.now()}_${Math.random().toString(36).substring(7)}${fileExt}`);
+  const tempFile = path.join(sandboxSubdir, `script${fileExt}`);
 
   let fullExecutionScript = '';
   if (config.language === 'python') {
@@ -158,6 +168,20 @@ echo "__TEST_PASSED_ALL__"
 `;
   }
 
+  // Sanitized minimal environment (strip secrets, tokens, DB URLs)
+  const sanitizedEnv: NodeJS.ProcessEnv = {
+    PATH: process.env.PATH || '/usr/local/bin:/usr/bin:/bin',
+    LANG: 'en_US.UTF-8',
+    LC_ALL: 'en_US.UTF-8',
+    PYTHONUNBUFFERED: '1',
+    NODE_ENV: 'test',
+    HOME: sandboxSubdir,
+    TMPDIR: sandboxSubdir,
+    TEMP: sandboxSubdir
+  };
+
+  const effectiveTimeout = Math.min(SANDBOX_TIMEOUT_MS || 30000, 45000);
+
   try {
     await fs.promises.writeFile(tempFile, fullExecutionScript, 'utf8');
 
@@ -168,31 +192,36 @@ echo "__TEST_PASSED_ALL__"
       : `bash "${tempFile}"`;
 
     const result = await new Promise<CodeEvaluationResult>((resolve) => {
-      exec(cmd, { timeout: SANDBOX_TIMEOUT_MS, maxBuffer: 1024 * 1024 }, (error, stdout, stderr) => {
-        const executionTimeMs = Date.now() - startTime;
-        const passed = !error && stdout.includes('__TEST_PASSED_ALL__');
-        
-        // Pass@1 strict binary scoring: 100 if all assertions passed, 0 otherwise
-        const score = passed ? 100 : 0;
+      exec(
+        cmd,
+        {
+          cwd: sandboxSubdir,
+          env: sanitizedEnv,
+          timeout: effectiveTimeout,
+          maxBuffer: 512 * 1024
+        },
+        (error, stdout, stderr) => {
+          const executionTimeMs = Date.now() - startTime;
+          const passed = !error && stdout.includes('__TEST_PASSED_ALL__');
+          
+          // Pass@1 strict binary scoring: 100 if all assertions passed, 0 otherwise
+          const score = passed ? 100 : 0;
 
-        resolve({
-          isPassed: passed,
-          score,
-          executionTimeMs,
-          extractedCode: code,
-          stdout: stdout.replace('__TEST_PASSED_ALL__', '').trim(),
-          stderr: stderr.trim(),
-          error: error ? error.message : undefined
-        });
-      });
+          resolve({
+            isPassed: passed,
+            score,
+            executionTimeMs,
+            extractedCode: code,
+            stdout: stdout.replace('__TEST_PASSED_ALL__', '').trim(),
+            stderr: stderr.trim(),
+            error: error ? error.message : undefined
+          });
+        }
+      );
     });
-
-    // Cleanup temp file asynchronously
-    fs.promises.unlink(tempFile).catch(() => {});
 
     return result;
   } catch (err: any) {
-    fs.promises.unlink(tempFile).catch(() => {});
     return {
       isPassed: false,
       score: 0,
@@ -202,5 +231,8 @@ echo "__TEST_PASSED_ALL__"
       stderr: err.message,
       error: 'SANDBOX_EXECUTION_ERROR'
     };
+  } finally {
+    // Cleanup temporary sandbox directory
+    fs.promises.rm(sandboxSubdir, { recursive: true, force: true }).catch(() => {});
   }
 }

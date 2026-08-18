@@ -21,7 +21,9 @@ const fallbackStore = {
 export function loadCacheFromDisk() {
   try {
     if (fs.existsSync(CACHE_FILE)) {
-      const data = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8'));
+      const raw = fs.readFileSync(CACHE_FILE, 'utf-8');
+      if (!raw || raw.trim().length === 0) return;
+      const data = JSON.parse(raw);
       if (data.models) for (const [k, v] of Object.entries(data.models)) fallbackStore.models.set(k, v);
       if (data.suites) for (const [k, v] of Object.entries(data.suites)) fallbackStore.suites.set(k, v);
       if (data.testCases) for (const [k, v] of Object.entries(data.testCases)) fallbackStore.testCases.set(k, v);
@@ -35,31 +37,24 @@ export function loadCacheFromDisk() {
   }
 }
 
-export function saveCacheToDisk() {
+// Write-behind debouncer & atomic write state
+let saveDebounceTimer: NodeJS.Timeout | null = null;
+let isWriting = false;
+let hasPendingWrite = false;
+
+async function executeAtomicWrite(): Promise<void> {
+  if (isWriting) {
+    hasPendingWrite = true;
+    return;
+  }
+
+  isWriting = true;
+  hasPendingWrite = false;
+
   try {
     const dir = path.dirname(CACHE_FILE);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-
-    // Safely merge any new records from disk before writing to avoid overwriting newer data
-    if (fs.existsSync(CACHE_FILE)) {
-      try {
-        const diskData = JSON.parse(fs.readFileSync(CACHE_FILE, 'utf-8'));
-        if (diskData.testCases) {
-          for (const [k, v] of Object.entries(diskData.testCases)) {
-            if (!fallbackStore.testCases.has(k)) fallbackStore.testCases.set(k, v);
-          }
-        }
-        if (diskData.runs) {
-          for (const [k, v] of Object.entries(diskData.runs)) {
-            if (!fallbackStore.runs.has(k)) fallbackStore.runs.set(k, v);
-          }
-        }
-        if (diskData.results) {
-          for (const [k, v] of Object.entries(diskData.results)) {
-            if (!fallbackStore.results.has(k)) fallbackStore.results.set(k, v);
-          }
-        }
-      } catch (_) {}
+    if (!fs.existsSync(dir)) {
+      await fs.promises.mkdir(dir, { recursive: true });
     }
 
     const data = {
@@ -70,14 +65,78 @@ export function saveCacheToDisk() {
       results: Object.fromEntries(fallbackStore.results),
       recommendations: Object.fromEntries(fallbackStore.recommendations)
     };
-    fs.writeFileSync(CACHE_FILE, JSON.stringify(data, null, 2));
+
+    const serialized = JSON.stringify(data, null, 2);
+    const tempFile = `${CACHE_FILE}.tmp.${Date.now()}.${Math.random().toString(36).substring(7)}`;
+
+    // Write to temporary file asynchronously, then atomic rename
+    await fs.promises.writeFile(tempFile, serialized, 'utf8');
+    await fs.promises.rename(tempFile, CACHE_FILE);
   } catch (err: any) {
-    logger.warn(`Could not persist store cache to disk: ${err.message}`);
+    logger.warn(`[STORAGE] Asynchronous cache write warning: ${err.message}`);
+  } finally {
+    isWriting = false;
+    if (hasPendingWrite) {
+      hasPendingWrite = false;
+      setImmediate(() => { executeAtomicWrite().catch(() => {}); });
+    }
   }
+}
+
+/**
+ * Non-blocking debounced cache persistence.
+ * Debounces writes by 400ms so high-frequency benchmark events don't block the event loop.
+ */
+export function saveCacheToDisk(immediate: boolean = false): void {
+  if (immediate) {
+    if (saveDebounceTimer) {
+      clearTimeout(saveDebounceTimer);
+      saveDebounceTimer = null;
+    }
+    executeAtomicWrite().catch(() => {});
+    return;
+  }
+
+  if (saveDebounceTimer) {
+    clearTimeout(saveDebounceTimer);
+  }
+
+  saveDebounceTimer = setTimeout(() => {
+    saveDebounceTimer = null;
+    executeAtomicWrite().catch(() => {});
+  }, 400);
+}
+
+/**
+ * Synchronous / Immediate Flush for Graceful Shutdown
+ */
+export async function flushCacheToDisk(): Promise<void> {
+  if (saveDebounceTimer) {
+    clearTimeout(saveDebounceTimer);
+    saveDebounceTimer = null;
+  }
+  await executeAtomicWrite();
 }
 
 // Initial load on import
 loadCacheFromDisk();
+
+// Register graceful exit handlers to flush cache
+process.on('beforeExit', () => {
+  if (saveDebounceTimer || isWriting) {
+    try {
+      const data = {
+        models: Object.fromEntries(fallbackStore.models),
+        suites: Object.fromEntries(fallbackStore.suites),
+        testCases: Object.fromEntries(fallbackStore.testCases),
+        runs: Object.fromEntries(fallbackStore.runs),
+        results: Object.fromEntries(fallbackStore.results),
+        recommendations: Object.fromEntries(fallbackStore.recommendations)
+      };
+      fs.writeFileSync(CACHE_FILE, JSON.stringify(data, null, 2), 'utf8');
+    } catch (_) {}
+  }
+});
 
 export function getPrisma(): PrismaClient {
   if (!prismaInstance) {
@@ -106,4 +165,3 @@ export function isDbConnected(): boolean {
 }
 
 export { fallbackStore };
-

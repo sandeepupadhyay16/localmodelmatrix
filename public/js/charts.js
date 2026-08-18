@@ -471,9 +471,9 @@ export function renderParetoChart(canvasId, matrixData, selectedModelIds = null)
 
 function getAvgScore(results, matchKeys) {
   const filtered = results.filter(r => {
-    const cat = r.testCase?.category || '';
-    const ver = r.testCase?.verifierType || '';
-    const name = r.testCase?.name || '';
+    const cat = r.testCase?.category || r.category || '';
+    const ver = r.testCase?.verifierType || r.verifierType || '';
+    const name = r.testCase?.name || r.testName || '';
     const slug = r.testCase?.suiteSlug || r.suiteSlug || '';
     return matchKeys.some(k => 
       cat.toLowerCase().includes(k.toLowerCase()) || 

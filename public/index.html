@@ -799,7 +799,7 @@
           <h3 style="font-size: 1.05rem; font-weight: 700; color: var(--text-primary); margin-bottom: 0.5rem;">Custom Storage Directory</h3>
           <div style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 0.5rem;">Auto-scan models from directory:</div>
           <div style="display: flex; gap: 0.5rem; margin-bottom: 0.5rem;">
-            <input type="text" id="customScanPathInput" class="input-control" value="/home/supadhyay/.lmstudio/models" style="flex: 1; font-family: var(--font-mono); font-size: 0.82rem;">
+            <input type="text" id="customScanPathInput" class="input-control" placeholder="~/.lmstudio/models or /path/to/models" value="~/.lmstudio/models" style="flex: 1; font-family: var(--font-mono); font-size: 0.82rem;">
             <button id="btnAddScanPath" class="btn btn-secondary" style="font-size: 0.82rem;">Scan</button>
           </div>
           <div id="scanStatusMsg" style="font-size: 0.75rem; color: var(--accent-emerald);">Auto-scans ~/.lmstudio/models & LM Studio APIs</div>

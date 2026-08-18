@@ -939,12 +939,22 @@ class AppController {
 
   async loadInitialData() {
     try {
-      await this.loadModels().catch(err => console.warn('loadModels failed:', err));
-      await this.loadSuites().catch(err => console.warn('loadSuites failed:', err));
-      await this.loadRecommendations().catch(err => console.warn('loadRecommendations failed:', err));
-      await this.loadDossiers().catch(err => console.warn('loadDossiers failed:', err));
-      await this.loadLeaderboard().catch(err => console.warn('loadLeaderboard failed:', err));
-      await this.loadRunsHistory().catch(err => console.warn('loadRunsHistory failed:', err));
+      // 1. Concurrent load of primary view dependencies for immediate render
+      await Promise.all([
+        this.loadModels().catch(err => console.warn('loadModels failed:', err)),
+        this.loadSuites().catch(err => console.warn('loadSuites failed:', err)),
+        this.loadRecommendations().catch(err => console.warn('loadRecommendations failed:', err))
+      ]);
+      this.refreshLucide();
+
+      // 2. Asynchronously prefetch secondary tabs in parallel without blocking initial UI paint
+      Promise.all([
+        this.loadLeaderboard().catch(err => console.warn('loadLeaderboard failed:', err)),
+        this.loadDossiers().catch(err => console.warn('loadDossiers failed:', err)),
+        this.loadRunsHistory().catch(err => console.warn('loadRunsHistory failed:', err))
+      ]).finally(() => {
+        this.refreshLucide();
+      });
     } catch (err) {
       console.warn('Error during loadInitialData:', err);
     } finally {
@@ -2601,7 +2611,7 @@ class AppController {
             <div style="font-size:0.78rem;font-weight:700;color:var(--accent-blue);">${nameA}</div>
             <div style="font-size:0.72rem;font-family:var(--font-mono);color:var(--text-muted);">${c.scoreA}% • ${c.tpsA} tok/s • ${c.ttftA}ms</div>
           </div>
-          <pre style="font-family:var(--font-mono);font-size:0.78rem;white-space:pre-wrap;word-break:break-word;color:var(--text-primary);max-height:200px;overflow-y:auto;background:var(--bg-surface-0);padding:8px;border-radius:6px;margin:0;">${c.outputA || 'No output recorded'}</pre>
+          <pre style="font-family:var(--font-mono);font-size:0.78rem;white-space:pre-wrap;word-break:break-word;color:var(--text-primary);max-height:200px;overflow-y:auto;background:var(--bg-surface-0);padding:8px;border-radius:6px;margin:0;">${escapeHtml(c.outputA || 'No output recorded')}</pre>
         `;
 
         const contentB = c.isPendingB ? `
@@ -2615,7 +2625,7 @@ class AppController {
             <div style="font-size:0.78rem;font-weight:700;color:var(--accent-emerald);">${nameB}</div>
             <div style="font-size:0.72rem;font-family:var(--font-mono);color:var(--text-muted);">${c.scoreB}% • ${c.tpsB} tok/s • ${c.ttftB}ms</div>
           </div>
-          <pre style="font-family:var(--font-mono);font-size:0.78rem;white-space:pre-wrap;word-break:break-word;color:var(--text-primary);max-height:200px;overflow-y:auto;background:var(--bg-surface-0);padding:8px;border-radius:6px;margin:0;">${c.outputB || 'No output recorded'}</pre>
+          <pre style="font-family:var(--font-mono);font-size:0.78rem;white-space:pre-wrap;word-break:break-word;color:var(--text-primary);max-height:200px;overflow-y:auto;background:var(--bg-surface-0);padding:8px;border-radius:6px;margin:0;">${escapeHtml(c.outputB || 'No output recorded')}</pre>
         `;
 
         return `
@@ -2628,7 +2638,7 @@ class AppController {
               <div>${winnerBadge}</div>
             </div>
             <div style="font-size:0.82rem;color:var(--text-muted);margin-bottom:0.85rem;background:var(--bg-surface-1);padding:8px 12px;border-radius:6px;border:1px solid var(--border-subtle);">
-              <strong style="color:var(--text-secondary);">Prompt:</strong> ${c.prompt}
+              <strong style="color:var(--text-secondary);">Prompt:</strong> ${escapeHtml(c.prompt)}
             </div>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem;">
               <div style="background:var(--bg-surface-1);padding:12px;border-radius:8px;border:1px solid var(--border-subtle);">${faultCalloutA}${contentA}</div>
@@ -3732,11 +3742,11 @@ window.openFailureAutopsy = (result) => {
       <div style="margin-top: 8px; display: flex; flex-direction: column; gap: 8px;">
         <div>
           <strong style="color: var(--text-muted);">Prompt:</strong>
-          <pre style="padding: 8px; background: var(--bg-surface-1); border-radius: 6px; font-family: var(--font-mono); font-size: 0.78rem; white-space: pre-wrap; word-break: break-word; color: var(--text-primary); max-height: 120px; overflow-y: auto;">${result.prompt || ''}</pre>
+          <pre style="padding: 8px; background: var(--bg-surface-1); border-radius: 6px; font-family: var(--font-mono); font-size: 0.78rem; white-space: pre-wrap; word-break: break-word; color: var(--text-primary); max-height: 120px; overflow-y: auto;">${escapeHtml(result.prompt || '')}</pre>
         </div>
         <div>
           <strong style="color: var(--text-muted);">Raw Output:</strong>
-          <pre style="padding: 8px; background: var(--bg-surface-1); border-radius: 6px; font-family: var(--font-mono); font-size: 0.78rem; white-space: pre-wrap; word-break: break-word; color: var(--text-primary); max-height: 140px; overflow-y: auto;">${result.rawOutput || 'Empty output'}</pre>
+          <pre style="padding: 8px; background: var(--bg-surface-1); border-radius: 6px; font-family: var(--font-mono); font-size: 0.78rem; white-space: pre-wrap; word-break: break-word; color: var(--text-primary); max-height: 140px; overflow-y: auto;">${escapeHtml(result.rawOutput || 'Empty output')}</pre>
         </div>
       </div>
     </details>
